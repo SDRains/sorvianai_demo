@@ -6,6 +6,7 @@ import DashboardContent from "@/components/home/DashboardContent";
 import ConnectionsContent from "@/components/connections/ConnectionsContent";
 import KnowledgeBaseContent from "@/components/knowledge-base/KnowledgeBaseContent";
 import TeamContent from "@/components/team/TeamContent";
+import ToolsContent from "@/components/tools/ToolsContent";
 import { useAppStore, type User } from "@/store/useAppStore";
 
 interface Props {
@@ -27,7 +28,7 @@ const pageComponents: Record<string, React.ReactNode> = {
     'dashboard': <DashboardContent />,
     'knowledge-base': <KnowledgeBaseContent />,
     'connections': <ConnectionsContent />,
-    'tools': <PlaceholderPage title="Tools" />,
+    'tools': <ToolsContent />,
     'security': <PlaceholderPage title="Security" />,
     'team': <TeamContent />,
     'settings': <PlaceholderPage title="Settings" />,

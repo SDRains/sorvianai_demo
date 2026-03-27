@@ -18,6 +18,42 @@ export interface User {
 
 export type ConnectionStatus = 'active' | 'pending' | 'disconnected'
 
+export interface CrawlProgress {
+    totalFiles: number
+    discoveredFiles: number
+    parsedFiles: number
+    embeddedFiles: number
+    failedFiles: number
+    currentStep: 'crawling' | 'parsing' | 'enriching' | 'embedding'
+}
+
+export interface CrawlStatus {
+    id: string
+    status: 'pending' | 'crawling' | 'parsing' | 'enriching' | 'embedding' | 'completed' | 'failed'
+    providers: string[]
+    progress: CrawlProgress
+    error: string | null
+    startedAt: string | null
+    completedAt: string | null
+}
+
+export interface QuerySource {
+    file_name: string
+    file_path: string
+    provider: string
+    web_url: string | null
+    relevance_score: number
+    snippet: string
+    category?: string | null
+    document_summary?: string | null
+}
+
+export interface QueryResult {
+    answer: string
+    confidence: number
+    sources: QuerySource[]
+}
+
 interface AppState {
     // Auth
     user: User | null
@@ -37,6 +73,18 @@ interface AppState {
     checkTeamsConnection: () => Promise<void>
     checkJiraConnection: () => Promise<void>
     checkSlackConnection: () => Promise<void>
+
+    // Knowledge Base
+    crawlJobId: string | null
+    crawlStatus: CrawlStatus | null
+    crawlLoaded: boolean
+    queryResult: QueryResult | null
+    queryLoading: boolean
+    loadLatestCrawl: () => Promise<void>
+    startCrawl: () => Promise<void>
+    pollCrawlStatus: () => Promise<void>
+    submitQuery: (question: string) => Promise<void>
+    clearQueryResult: () => void
 
     // Explorers
     driveExplorerOpen: boolean
@@ -184,6 +232,79 @@ export const useAppStore = create<AppState>((set) => ({
             }))
         }
     },
+
+    // Knowledge Base
+    crawlJobId: null,
+    crawlStatus: null,
+    crawlLoaded: false,
+    queryResult: null,
+    queryLoading: false,
+    loadLatestCrawl: async () => {
+        try {
+            const res = await fetch('/api/knowledge-base/crawl/latest')
+            if (!res.ok) return
+            const data = await res.json()
+            if (data.job) {
+                set({
+                    crawlJobId: data.job.id,
+                    crawlStatus: data.job as CrawlStatus,
+                    crawlLoaded: true,
+                })
+            } else {
+                set({ crawlLoaded: true })
+            }
+        } catch (err) {
+            console.error('Load latest crawl error:', err)
+            set({ crawlLoaded: true })
+        }
+    },
+    startCrawl: async () => {
+        try {
+            const res = await fetch('/api/knowledge-base/crawl/start', { method: 'POST' })
+            if (!res.ok) throw new Error('Failed to start crawl')
+            const data = await res.json()
+            set({ crawlJobId: data.job_id, crawlStatus: null })
+        } catch (err) {
+            console.error('Start crawl error:', err)
+        }
+    },
+    pollCrawlStatus: async () => {
+        const jobId = useAppStore.getState().crawlJobId
+        if (!jobId) return
+        try {
+            const res = await fetch(`/api/knowledge-base/crawl/status?jobId=${jobId}`)
+            if (!res.ok) return
+            const data: CrawlStatus = await res.json()
+            set({ crawlStatus: data })
+        } catch (err) {
+            console.error('Poll crawl status error:', err)
+        }
+    },
+    submitQuery: async (question: string) => {
+        set({ queryLoading: true, queryResult: null })
+        try {
+            const res = await fetch('/api/knowledge-base/query', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question }),
+            })
+            if (!res.ok) throw new Error('Query failed')
+            const data: QueryResult = await res.json()
+            set({ queryResult: data })
+        } catch (err) {
+            console.error('Query error:', err)
+            set({
+                queryResult: {
+                    answer: 'An error occurred while processing your question. Please try again.',
+                    confidence: 0,
+                    sources: [],
+                },
+            })
+        } finally {
+            set({ queryLoading: false })
+        }
+    },
+    clearQueryResult: () => set({ queryResult: null }),
 
     // Explorers
     driveExplorerOpen: false,
